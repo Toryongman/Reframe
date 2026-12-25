@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reframe</title>
+<style>
+/* UI는 전부 무채색: 주변 색이 있으면 이미지 색 판단이 틀어진다 */
+:root{color-scheme:dark;--stage:#3a3a3a;--panel:#262626;--line:#4a4a4a;--ink:#ececec;--dim:#b4b4b4}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:grid;grid-template:auto minmax(0,1fr) auto auto/176px minmax(0,1fr);grid-template-areas:"top top" "views stage" "views tune" "views swatch";background:var(--panel);color:var(--ink);font:15px/1.4 "Segoe UI","Malgun Gothic",system-ui,sans-serif}
+header{grid-area:top;display:flex;align-items:center;gap:8px;padding:8px 16px}
+h1{display:flex;align-items:center;gap:8px;font-size:19px;font-weight:600;margin:0 auto 0 0}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:4px;cursor:pointer;min-height:40px;padding:0 14px}
+button:hover:not(:disabled){background:#3a3a3a}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#views{grid-area:views;display:flex;flex-direction:column;gap:6px;padding:0 8px 12px 16px;overflow:auto}
+#views button{padding:5px;border-color:transparent;text-align:left;color:var(--dim);flex:none}
+#views button[aria-pressed=true]{border-color:#fff;color:#fff}
+#views span{display:flex;gap:3px;margin-bottom:4px}
+#views canvas{width:100%;height:78px;object-fit:contain;background:var(--stage)}
+#stage{grid-area:stage;display:grid;gap:12px;margin-right:16px}
+.pane{display:flex;flex-direction:column}
+.cap{display:flex;align-items:center;gap:12px;min-height:40px;margin-bottom:8px}
+.cap b{font-weight:600}.cap small{font-size:14px;color:var(--dim)}.cap button{margin-left:auto}
+.frame{position:relative;flex:1;background:var(--stage)}
+.frame>*{position:absolute;inset:20px;width:calc(100% - 40px);height:calc(100% - 40px);object-fit:contain}
+.drop{border:2px dashed #8a8a8a;font-size:18px}
+.drop small{display:block;margin-top:6px;font-size:14px;color:var(--dim)}
+.over .frame{outline:2px solid #fff;outline-offset:-2px}
+.compare #stage,.compare #swatches{grid-template-columns:repeat(2,minmax(0,1fr))}
+body:not(.compare) .two,.compare #open{display:none}
+#compare[aria-pressed=true]{border-color:#fff}
+#tune{grid-area:tune;display:flex;flex-wrap:wrap;align-items:center;gap:6px 28px;min-height:56px;padding:8px 16px 8px 0}
+#tune label{display:flex;align-items:center;gap:10px}
+#tune output{min-width:2.2em;font-variant-numeric:tabular-nums}
+input[type=range]{width:180px;height:28px}input[type=checkbox]{width:20px;height:20px;margin:0}
+#tune input{accent-color:#e0e0e0}
+#msg{color:var(--dim)}
+#swatches{grid-area:swatch;display:grid;gap:12px;height:112px;margin:0 16px 16px 0}
+.five{display:grid;grid-template-rows:20px minmax(0,1fr);row-gap:6px}
+.bar{grid-column:1/-1;display:flex}.bar i{min-width:2px}
+.five b{display:block;font-size:19px;font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums}
+#swatches button{border:0;border-radius:0;font-size:15px;min-height:0;height:100%;padding:0 4px;align-self:stretch}
+#swatches button:hover:not(:disabled){filter:brightness(1.08)}
+#swatches button:focus-visible{outline-offset:-4px;outline-color:currentColor}
+[hidden]{display:none!important}
+@media(max-width:700px){
+  body{grid-template:auto auto minmax(0,1fr) auto auto/minmax(0,1fr);grid-template-areas:"top" "views" "stage" "tune" "swatch"}
+  #views{flex-direction:row;padding:0 12px 8px}#views button{width:96px}#views canvas{height:50px}
+  header{padding:8px 12px}header button{padding:0 8px;font-size:14px}
+  #stage{margin:0}.frame>*{inset:10px;width:calc(100% - 20px);height:calc(100% - 20px)}.cap{margin:0;padding:0 12px}
+  .compare #stage{grid-template:repeat(2,minmax(0,1fr))/minmax(0,1fr)}.compare #swatches{grid-template-columns:minmax(0,1fr);gap:8px}
+  #tune{padding:8px 16px}#swatches{margin:0 12px 12px;height:76px}.compare #swatches{height:132px}#swatches button{font-size:12px}.five{grid-template-rows:12px minmax(0,1fr);row-gap:4px}.five b{font-size:15px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAGeSURBVGhD7ZohT8RAEIUrkUhcETtTUoPF4C+oIkj4CciTJ0GhCJKEH3AnkUh+AgSDxIEhQZ48Mk3bcK/DZpOmdDeZl3ymM+2+12wvuU6zTJFz7oiZF8y8IqJ3Zt5MARG9iQfxIp7QZ09lWe4R0SNeKBbEm3hE37WYuWLmbzwpQsRjtWVeUiVivmVdFMV+FyDmbePhqTbPzDOlmAREdC53/xILCXEnAR6UQo1P2DsEn7AXeJYt9OfD6xP2DsEn7AXWEgAP9i6Mx/+D0LUtwFiErm0BxiJ0bW+AFAgKcHhSqSxPj1WuljcqL/dnKl8fryroQ8MCaKBxC+DBAmigcQvgwQJooHEL4MECaKBxC+DBAmigcQvgwQJooPHJAoT+Lx2D0LUtwFiErm0BxiJ07aAAmrB3CD5hLyIBUn69vkl1PlYjc2QJcI2FhFjJFpL5MBZSYZ7leb4jsyalGDVE9Jnn+W47aj2QeRM2Rc6sG3SLnHMXSlOUENHtlvlW8kVI84VI76QYkG3Tu/Oo5pmYy/x4yk9tWsR081O/6Pb8L/0Arb0MiS+pZk0AAAAASUVORK5CYII=" alt="" width="28" height="28">Reframe</h1>
+  <button id="compare" aria-pressed="false">레퍼런스 비교</button>
+  <button id="open">이미지 열기</button>
+  <button id="save" disabled>PNG로 저장</button>
+  <input id="file" type="file" accept="image/*" hidden>
+</header>
+<nav id="views" aria-label="보기"></nav>
+<section id="stage" aria-label="결과"></section>
+<div id="tune">
+  <label hidden>색 수 <input id="k" type="range" min="5" max="10" value="6"><output></output></label>
+  <label hidden><input id="shade" type="checkbox" checked> 명암</label>
+  <span id="msg" role="status"></span>
+</div>
+<div id="swatches"></div>
+
+<script id="core">
+// Reframe 분석 엔진. 픽셀 배열만 주고받고 화면(DOM)에는 의존하지 않는다. 언리얼 버전에서도 그대로 쓴다.
+const Reframe = (() => {
+  // ── 색 공간: 거리 계산은 사람 눈의 색차에 가까운 OKLab에서 한다 ──
+  const LIN = Float32Array.from({ length: 256 }, (_, i) => {
+    const c = i / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const encode = c => {
+    c = Math.min(1, Math.max(0, c));
+    return Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055));
+  };
+
+  function toLab(rgba) {
+    const n = rgba.length / 4, out = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const r = LIN[rgba[i * 4]], g = LIN[rgba[i * 4 + 1]], b = LIN[rgba[i * 4 + 2]];
+      const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+      const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+      const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+      out[i * 3] = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+      out[i * 3 + 1] = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+      out[i * 3 + 2] = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+    }
+    return out;
+  }
+
+  function toRgb([L, a, b]) {
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    return [
+      encode(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+      encode(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+      encode(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+    ];
+  }
+
+  // 채도를 뺀 회색. 단순 평균이 아니라 실제 휘도(Rec.709)를 보존한다.
+  const gray = ([r, g, b]) => {
+    const v = encode(0.2126 * LIN[r] + 0.7152 * LIN[g] + 0.0722 * LIN[b]);
+    return [v, v, v];
+  };
+
+  /** 명암을 뺀 색: 색조는 두고 모두 같은 밝기로 맞춘다. 그늘진 면과 밝은 면이 같은 색으로 모인다. */
+  const unshade = rgb => {
+    const Y = 0.3, BLACK = 0.003; // 검정에 가까운 색은 미세한 색 끼가 과장되지 않게 회색 쪽으로 당긴다
+    const y = LIN[rgb[0]] * 0.2126 + LIN[rgb[1]] * 0.7152 + LIN[rgb[2]] * 0.0722;
+    const c = rgb.map(v => (LIN[v] + BLACK) / (y + BLACK) * Y);
+    const t = Math.min(1, (1 - Y) / (Math.max(...c) - Y || 1)); // 화면이 낼 수 없는 색은 밝기를 지키며 채도를 낮춘다
+    return c.map(v => encode(Y + t * (v - Y)));
+  };
+
+  // ── 전처리: Kuwahara 필터. 질감은 뭉개고 큰 형태의 경계는 남긴다 ──
+  function flatten(lab, w, h, r) {
+    const W = w + 1, sums = [0, 1, 2, 3].map(() => new Float64Array(W * (h + 1)));
+    for (let y = 0; y < h; y++) {
+      const row = [0, 0, 0, 0];
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 3, L = lab[i], a = lab[i + 1], b = lab[i + 2];
+        row[0] += L; row[1] += a; row[2] += b; row[3] += L * L + a * a + b * b;
+        const at = (y + 1) * W + x + 1;
+        for (let c = 0; c < 4; c++) sums[c][at] = sums[c][at - W] + row[c];
+      }
+    }
+    const out = new Float32Array(lab.length);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let best = Infinity, L = 0, a = 0, b = 0;
+      for (let q = 0; q < 4; q++) {
+        const x0 = q & 1 ? x : Math.max(0, x - r), x1 = q & 1 ? Math.min(w, x + r + 1) : x + 1;
+        const y0 = q & 2 ? y : Math.max(0, y - r), y1 = q & 2 ? Math.min(h, y + r + 1) : y + 1;
+        const n = (x1 - x0) * (y1 - y0);
+        const box = s => (s[y1 * W + x1] - s[y0 * W + x1] - s[y1 * W + x0] + s[y0 * W + x0]) / n;
+        const mL = box(sums[0]), ma = box(sums[1]), mb = box(sums[2]);
+        const variance = box(sums[3]) - mL * mL - ma * ma - mb * mb;
+        if (variance < best) { best = variance; L = mL; a = ma; b = mb; }
+      }
+      out.set([L, a, b], (y * w + x) * 3);
+    }
+    return out;
+  }
+
+  /** RGBA 픽셀 → 이후 모든 함수가 쓰는 분석용 이미지 */
+  function prepare(rgba, w, h) {
+    const r = Math.max(1, Math.round(Math.max(w, h) / 320));
+    return { lab: flatten(flatten(toLab(rgba), w, h, r), w, h, r), w, h };
+  }
+
+  // ── 색채 ──
+  const HUE = 3; // OKLab의 a·b는 L보다 범위가 좁아, 그대로 두면 색상 차이가 명도 차이에 묻힌다
+  const dist = (p, q) => (p[0] - q[0]) ** 2 + HUE * HUE * ((p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2);
+  const nearest = (p, centers) => {
+    let best = 0, bd = Infinity;
+    for (let c = 0; c < centers.length; c++) {
+      const d = dist(p, centers[c]);
+      if (d < bd) { bd = d; best = c; }
+    }
+    return [best, bd];
+  };
+
+  /** 주요 색 k개(OKLab), 어두운 색부터. 같은 이미지는 항상 같은 결과를 낸다. */
+  function palette({ lab }, k) {
+    const bins = new Map();
+    for (let i = 0; i < lab.length; i += 3) {
+      const key = Math.round(lab[i] * 40) * 1e4 + Math.round((lab[i + 1] + 0.5) * 50) * 100 + Math.round((lab[i + 2] + 0.5) * 50);
+      let b = bins.get(key);
+      if (!b) bins.set(key, b = [0, 0, 0, 0]);
+      b[0] += lab[i]; b[1] += lab[i + 1]; b[2] += lab[i + 2]; b[3]++;
+    }
+    // 면적을 그대로 쓰면 하늘·땅이 색을 다 가져간다. 제곱근으로 눌러 작은 포인트 컬러도 살린다.
+    const pts = [...bins.values()].map(([L, a, b, n]) => ({ p: [L / n, a / n, b / n], w: Math.sqrt(n) }));
+    let centers = [pts.reduce((m, q) => (q.w > m.w ? q : m)).p];
+    while (centers.length < k) {
+      let far = null, score = 1e-6;
+      for (const q of pts) {
+        const s = q.w * nearest(q.p, centers)[1];
+        if (s > score) { score = s; far = q.p; }
+      }
+      if (!far) break; // 이미지에 있는 색이 k개보다 적다
+      centers.push(far);
+    }
+    for (let it = 0; it < 30; it++) {
+      const acc = centers.map(() => [0, 0, 0, 0]);
+      for (const { p, w } of pts) {
+        const a = acc[nearest(p, centers)[0]];
+        a[0] += p[0] * w; a[1] += p[1] * w; a[2] += p[2] * w; a[3] += w;
+      }
+      centers = acc.map((a, c) => (a[3] ? [a[0] / a[3], a[1] / a[3], a[2] / a[3]] : centers[c]));
+    }
+    return centers.sort((p, q) => p[0] - q[0]);
+  }
+
+  // 픽셀마다 가장 가까운 색의 번호
+  function assign({ lab, w, h }, colors) {
+    const labels = new Uint8Array(w * h);
+    for (let i = 0; i < labels.length; i++) labels[i] = nearest([lab[i * 3], lab[i * 3 + 1], lab[i * 3 + 2]], colors)[0];
+    return labels;
+  }
+
+  /** 주요 색 k개와 각 색이 이미지에서 차지하는 비율(합 1), 많이 쓰인 색부터 */
+  function swatches(img, k) {
+    const colors = palette(img, k), labels = assign(img, colors), count = colors.map(() => 0);
+    for (const c of labels) count[c]++;
+    return colors.map((color, i) => ({ color, share: count[i] / labels.length })).sort((a, b) => b.share - a.share);
+  }
+
+  // minArea보다 작은 조각을 맞닿은 면에 흡수시킨다. 각 색의 가장 큰 조각은 남겨 색 수를 지킨다.
+  function absorb(labels, w, h, minArea) {
+    const n = w * h, stack = new Int32Array(n);
+    for (let pass = 0; pass < 4; pass++) {
+      const seen = new Uint8Array(n), parts = [], largest = {};
+      for (let s = 0; s < n; s++) {
+        if (seen[s]) continue;
+        const c = labels[s], px = [], votes = {};
+        let top = 0;
+        stack[top++] = s; seen[s] = 1;
+        while (top) {
+          const i = stack[--top], x = i % w;
+          px.push(i);
+          for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+            if (j < 0 || j >= n) continue;
+            if (labels[j] !== c) votes[labels[j]] = (votes[labels[j]] || 0) + 1;
+            else if (!seen[j]) { seen[j] = 1; stack[top++] = j; }
+          }
+        }
+        const part = { c, px, votes };
+        parts.push(part);
+        if (!largest[c] || px.length > largest[c].px.length) largest[c] = part;
+      }
+      const small = parts.filter(p => p.px.length < minArea && p !== largest[p.c]);
+      if (!small.length) break;
+      for (const p of small) {
+        const to = +Object.entries(p.votes).reduce((m, v) => (v[1] > m[1] ? v : m))[0];
+        for (const i of p.px) labels[i] = to;
+      }
+    }
+    return labels;
+  }
+
+  /** 이미지를 k색의 큰 면으로 정리. labels[i]는 colors의 번호. */
+  function colorKey(img, k) {
+    const { w, h } = img, colors = palette(img, k);
+    return { labels: absorb(assign(img, colors), w, h, w * h * 0.0006), colors, w, h };
+  }
+
+  function blur(src, w, h, r) {
+    const pass = (a, len, count, step, stride) => {
+      const out = new Float32Array(a.length);
+      for (let l = 0; l < count; l++) for (let i = 0; i < len; i++) {
+        let s = 0;
+        for (let d = -r; d <= r; d++) s += a[l * stride + Math.min(len - 1, Math.max(0, i + d)) * step];
+        out[l * stride + i * step] = s / (2 * r + 1);
+      }
+      return out;
+    };
+    return pass(pass(src, w, h, 1, w), h, w, w, 1);
+  }
+
+  /** 색 번호 지도를 W×H로 확대. 계단 없이 매끈한 경계를 만든다. */
+  function enlarge({ labels, colors, w, h }, W, H) {
+    const best = new Float32Array(W * H), out = new Uint8Array(W * H);
+    const axis = (N, n) => {
+      const lo = new Int32Array(N), hi = new Int32Array(N), t = new Float64Array(N);
+      for (let i = 0; i < N; i++) {
+        const f = Math.min(n - 1, Math.max(0, ((i + 0.5) * n) / N - 0.5));
+        lo[i] = Math.floor(f); hi[i] = Math.min(n - 1, lo[i] + 1); t[i] = f - lo[i];
+      }
+      return { lo, hi, t };
+    };
+    const xs = axis(W, w), ys = axis(H, h);
+    for (let c = 0; c < colors.length; c++) {
+      const m = blur(blur(labels.map(l => l === c), w, h, 1), w, h, 1);
+      const peak = m.reduce((a, v) => Math.max(a, v), 1e-6); // 아주 작은 면도 확대 중에 사라지지 않게 봉우리를 1로 맞춘다
+      for (let Y = 0, o = 0; Y < H; Y++) {
+        const r0 = ys.lo[Y] * w, r1 = ys.hi[Y] * w, ty = ys.t[Y];
+        for (let X = 0; X < W; X++, o++) {
+          const x0 = xs.lo[X], x1 = xs.hi[X], tx = xs.t[X];
+          const p = m[r0 + x0] * (1 - tx) + m[r0 + x1] * tx, q = m[r1 + x0] * (1 - tx) + m[r1 + x1] * tx;
+          const v = (p * (1 - ty) + q * ty) / peak;
+          if (v > best[o]) { best[o] = v; out[o] = c; }
+        }
+      }
+    }
+    return out;
+  }
+
+  return { prepare, swatches, colorKey, enlarge, toRgb, gray, unshade };
+})();
+</script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const VIEWS = { original: '원본', key: '컬러키', value: '명도' };
+  $('views').innerHTML = Object.entries(VIEWS).map(([v, name]) =>
+    `<button data-view="${v}" aria-pressed="false" disabled><span><canvas width="16" height="9"></canvas><canvas class="two" width="16" height="9"></canvas></span>${name}</button>`).join('');
+
+  // 이미지 자리 두 개. 평소에는 첫 자리만, 비교할 때는 둘 다 쓴다
+  const slots = [
+    { name: '레퍼런스', ask: '이미지를 여기에 놓으세요', how: '클릭해서 고르거나 Ctrl+V로 붙여넣을 수도 있습니다' },
+    { name: '내 작업', ask: '내 작업 화면을 여기에 놓으세요', how: '클릭해서 고를 수도 있습니다' },
+  ];
+  $('stage').innerHTML = slots.map(({ name, ask, how }, i) => `<div class="pane ${i ? 'two' : ''}" data-i="${i}">
+    <div class="cap two"><b>${name}</b><small>Ctrl+V로 여기에 붙여넣기</small><button aria-label="${name} 열기">열기</button></div>
+    <div class="frame"><canvas role="img" hidden></canvas><button class="drop">${ask}<small>${how}</small></button></div></div>`).join('');
+  $('swatches').innerHTML = slots.map(({ name }, i) => `<div class="five ${i ? 'two' : ''}" role="group" aria-label="${name} 주요 색 5가지"></div>`).join('');
+  slots.forEach((s, i) => {
+    const pane = $('stage').children[i];
+    Object.assign(s, { i, pane, big: pane.querySelector('canvas'), drop: pane.querySelector('.drop'), hint: pane.querySelector('.cap small'), five: $('swatches').children[i], turn: 0 });
+  });
+
+  let view = 'original', comparing = false;
+  const shown = () => slots.filter(s => s.img && (comparing || !s.i));
+  // 비교 중에는 레퍼런스를 두고 내 작업만 계속 갈아 끼우는 일이 많다
+  const target = () => (comparing && slots.find(s => !s.img)) || slots[+comparing];
+  const thumb = (s, v) => document.querySelector(`[data-view=${v}]`).querySelectorAll('canvas')[s.i];
+
+  // 각 보기의 결과는 왼쪽 썸네일 캔버스에 원래 크기로 그려 두고, 큰 화면은 그것을 복사한다
+  function show(v = view) {
+    view = v;
+    const on = shown();
+    for (const s of slots) {
+      s.big.hidden = !s.img; s.drop.hidden = !!s.img; s.hint.hidden = s !== target();
+      if (!on.includes(s)) continue;
+      const src = thumb(s, v);
+      s.big.width = src.width; s.big.height = src.height;
+      s.big.getContext('2d').drawImage(src, 0, 0);
+      s.big.setAttribute('aria-label', s.name + ' ' + VIEWS[v]);
+    }
+    $('save').disabled = !on.length;
+    for (const b of $('views').children) { b.disabled = !on.length; b.setAttribute('aria-pressed', b.dataset.view === v); }
+    $('k').labels[0].hidden = !on.length || v === 'original';
+    $('shade').labels[0].hidden = !on.length || v !== 'key';
+  }
+
+  function sheet(s, v) {
+    const c = thumb(s, v), g = c.getContext('2d');
+    c.width = s.W; c.height = s.H;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, s.W, s.H);
+    return g;
+  }
+
+  function render(s) {
+    const key = Reframe.colorKey(s.img, +$('k').value), map = Reframe.enlarge(key, s.W, s.H);
+    const colors = key.colors.map(Reframe.toRgb);
+    for (const [v, pal] of [['key', $('shade').checked ? colors : colors.map(Reframe.unshade)], ['value', colors.map(Reframe.gray)]]) {
+      const out = new ImageData(s.W, s.H);
+      for (let i = 0; i < map.length; i++) { const [r, g, b] = pal[map[i]]; out.data.set([r, g, b, 255], i * 4); }
+      sheet(s, v).putImageData(out, 0, 0);
+    }
+  }
+
+  // 띠는 정확한 비율, 칸은 비율만큼 넓히되 아주 작은 색도 글자가 읽히는 폭은 남긴다
+  function swatches(s) {
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    const found = Reframe.swatches(s.img, 5);
+    s.five.style.gridTemplateColumns = found.map(({ share }) => `minmax(max-content, ${share * 100}fr)`).join(' ');
+    s.five.replaceChildren(bar, ...found.map(({ color, share }) => {
+      const hex = '#' + Reframe.toRgb(color).map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+      const percent = share < 0.0005 ? '0.1% 미만' : (share * 100).toFixed(1) + '%';
+      const part = bar.appendChild(document.createElement('i'));
+      part.style.background = hex; part.style.flex = share + ' 0 0'; part.title = `${hex} ${percent}`;
+      const b = document.createElement('button');
+      b.innerHTML = `<b>${percent}</b>${hex}`; b.title = '클릭하면 색상값을 복사합니다';
+      b.style.background = hex; b.style.color = color[0] > 0.6 ? '#000' : '#fff';
+      b.onclick = () => navigator.clipboard.writeText(hex).then(() => say(hex + ' 복사됨'), () => say('복사하지 못했습니다. 색상값: ' + hex));
+      return b;
+    }));
+  }
+
+  let sayTimer;
+  function say(text) { $('msg').textContent = text; clearTimeout(sayTimer); sayTimer = setTimeout(() => $('msg').textContent = '', 5000); }
+
+  async function load(file, s) {
+    if (!file) return;
+    const turn = ++s.turn;
+    let bmp;
+    try { bmp = await createImageBitmap(file); }
+    catch { return say('이 파일은 열 수 없습니다. PNG, JPG, WebP 이미지를 사용해 주세요.'); }
+    if (turn !== s.turn) return; // 그 사이 같은 자리에 다른 이미지를 열었다
+    s.file = (file.name || '').replace(/\.[^.]*$/, '') || 'reframe';
+    const fit = max => { const k = Math.min(1, max / Math.max(bmp.width, bmp.height)); return [bmp.width * k, bmp.height * k].map(v => Math.max(1, Math.round(v))); };
+    // shortcut: 결과는 긴 변 1600px까지. 인쇄용 고해상도가 필요해지면 올린다.
+    [s.W, s.H] = fit(1600);
+    const g = sheet(s, 'original');
+    g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, s.W, s.H);
+    const [w, h] = fit(640), small = new OffscreenCanvas(w, h).getContext('2d');
+    small.fillStyle = '#fff'; small.fillRect(0, 0, w, h);
+    small.imageSmoothingQuality = 'high'; small.drawImage(bmp, 0, 0, w, h);
+    s.img = Reframe.prepare(small.getImageData(0, 0, w, h).data, w, h);
+    swatches(s); render(s); show();
+  }
+
+  // 화면에 보이는 그대로: 한 장이면 그 결과, 비교 중이면 높이를 맞춰 좌우로 붙인 한 장
+  function picture() {
+    const all = shown().map(s => thumb(s, view));
+    if (all.length < 2) return all[0];
+    const h = Math.max(...all.map(c => c.height)), gap = Math.round(h * 0.03), widths = all.map(c => Math.round(c.width * h / c.height));
+    const out = document.createElement('canvas'), g = out.getContext('2d');
+    out.width = widths[0] + gap + widths[1]; out.height = h;
+    g.fillStyle = '#3a3a3a'; g.fillRect(0, 0, out.width, h);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(all[0], 0, 0, widths[0], h); g.drawImage(all[1], widths[0] + gap, 0, widths[1], h);
+    return out;
+  }
+
+  $('compare').onclick = () => {
+    comparing = !comparing;
+    document.body.classList.toggle('compare', comparing);
+    $('compare').setAttribute('aria-pressed', comparing);
+    if (comparing && slots[1].img) render(slots[1]); // 숨어 있는 동안 바뀐 슬라이더 값을 반영한다
+    show();
+  };
+  $('views').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.view); };
+  const label = () => { $('k').nextElementSibling.textContent = $('k').value; };
+  let queued = false;
+  $('k').oninput = $('shade').oninput = () => {
+    label();
+    if (queued) return; // 슬라이더를 끄는 동안은 한 프레임에 한 번만 다시 계산한다
+    queued = true;
+    requestAnimationFrame(() => { queued = false; shown().forEach(render); show(); });
+  };
+  let picking;
+  const pick = s => { picking = s; $('file').click(); };
+  $('open').onclick = () => pick(slots[0]);
+  for (const s of slots) for (const b of s.pane.querySelectorAll('button')) b.onclick = () => pick(s);
+  $('file').onchange = e => { load(e.target.files[0], picking); e.target.value = ''; };
+  addEventListener('paste', e => load([...e.clipboardData.files].find(f => f.type.startsWith('image/')), target()));
+  const under = e => slots[e.target.closest?.('.pane')?.dataset.i] || target();
+  const mark = to => { for (const s of slots) s.pane.classList.toggle('over', s === to); };
+  addEventListener('dragover', e => { e.preventDefault(); mark(under(e)); });
+  addEventListener('dragleave', e => { if (!e.relatedTarget) mark(); });
+  addEventListener('drop', e => { e.preventDefault(); mark(); load(e.dataTransfer.files[0], under(e)); });
+  $('save').onclick = () => {
+    const a = document.createElement('a');
+    a.download = `${shown().map(s => s.file).join('+')}_${VIEWS[view]}${view === 'key' && !$('shade').checked ? '_명암 없음' : ''}.png`; // PNG를 만드는 사이 보기가 바뀔 수 있어 이름을 먼저 정한다
+    picture().toBlob(blob => {
+      a.href = URL.createObjectURL(blob); a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    });
+  };
+  label(); show();
+}
+</script>
+</body>
+</html>
