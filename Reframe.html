@@ -35,6 +35,7 @@ body:not(.compare) .two,.compare #open{display:none}
 #compare[aria-pressed=true]{border-color:#fff}
 #tune{grid-area:tune;display:flex;flex-wrap:wrap;align-items:center;gap:6px 28px;min-height:56px;padding:8px 16px 8px 0}
 #tune label{display:flex;align-items:center;gap:10px}
+#tune label:has(:disabled){opacity:.4}
 #tune output{min-width:2.2em;font-variant-numeric:tabular-nums}
 input[type=range]{width:180px;height:28px}input[type=checkbox]{width:20px;height:20px;margin:0}
 #tune input{accent-color:#e0e0e0}
@@ -116,15 +117,6 @@ const Reframe = (() => {
   const gray = ([r, g, b]) => {
     const v = encode(0.2126 * LIN[r] + 0.7152 * LIN[g] + 0.0722 * LIN[b]);
     return [v, v, v];
-  };
-
-  /** 명암을 뺀 색: 색조는 두고 모두 같은 밝기로 맞춘다. 그늘진 면과 밝은 면이 같은 색으로 모인다. */
-  const unshade = rgb => {
-    const Y = 0.3, BLACK = 0.003; // 검정에 가까운 색은 미세한 색 끼가 과장되지 않게 회색 쪽으로 당긴다
-    const y = LIN[rgb[0]] * 0.2126 + LIN[rgb[1]] * 0.7152 + LIN[rgb[2]] * 0.0722;
-    const c = rgb.map(v => (LIN[v] + BLACK) / (y + BLACK) * Y);
-    const t = Math.min(1, (1 - Y) / (Math.max(...c) - Y || 1)); // 화면이 낼 수 없는 색은 밝기를 지키며 채도를 낮춘다
-    return c.map(v => encode(Y + t * (v - Y)));
   };
 
   // ── 전처리: Kuwahara 필터. 질감은 뭉개고 큰 형태의 경계는 남긴다 ──
@@ -300,7 +292,7 @@ const Reframe = (() => {
     return out;
   }
 
-  return { prepare, swatches, colorKey, enlarge, toRgb, gray, unshade };
+  return { prepare, swatches, colorKey, enlarge, toRgb, gray };
 })();
 </script>
 <script>
@@ -346,6 +338,7 @@ const Reframe = (() => {
     for (const b of $('views').children) { b.disabled = !on.length; b.setAttribute('aria-pressed', b.dataset.view === v); }
     $('k').labels[0].hidden = !on.length || v === 'original';
     $('shade').labels[0].hidden = !on.length || v !== 'key';
+    $('k').disabled = v === 'key' && !$('shade').checked;
   }
 
   function sheet(s, v) {
@@ -355,20 +348,24 @@ const Reframe = (() => {
     return g;
   }
 
+  const SWATCHES = 5;
+  function paint(s, v, { map, colors }, tone = c => c) {
+    const pal = colors.map(c => tone(Reframe.toRgb(c))), out = new ImageData(s.W, s.H);
+    for (let i = 0; i < map.length; i++) { const [r, g, b] = pal[map[i]]; out.data.set([r, g, b, 255], i * 4); }
+    sheet(s, v).putImageData(out, 0, 0);
+  }
   function render(s) {
-    const key = Reframe.colorKey(s.img, +$('k').value), map = Reframe.enlarge(key, s.W, s.H);
-    const colors = key.colors.map(Reframe.toRgb);
-    for (const [v, pal] of [['key', $('shade').checked ? colors : colors.map(Reframe.unshade)], ['value', colors.map(Reframe.gray)]]) {
-      const out = new ImageData(s.W, s.H);
-      for (let i = 0; i < map.length; i++) { const [r, g, b] = pal[map[i]]; out.data.set([r, g, b, 255], i * 4); }
-      sheet(s, v).putImageData(out, 0, 0);
-    }
+    const make = k => { const key = Reframe.colorKey(s.img, k); return { map: Reframe.enlarge(key, s.W, s.H), colors: key.colors }; };
+    const key = make(+$('k').value);
+    paint(s, 'value', key, Reframe.gray);
+    // 명암을 끄면 컬러 스와치의 색을 그대로 쓴다. 색 수와 무관하므로 이미지마다 한 번만 계산한다
+    paint(s, 'key', $('shade').checked ? key : s.flat ||= make(SWATCHES));
   }
 
   // 색 칸의 폭은 실제 비율 그대로 둔다. 좁은 칸에는 글자가 들어가지 않아 이름표는 아래에 따로 놓는다
   function swatches(s) {
     const [bar, names] = ['bar', 'names'].map(c => Object.assign(document.createElement('div'), { className: c }));
-    for (const { color, share } of Reframe.swatches(s.img, 5)) {
+    for (const { color, share } of Reframe.swatches(s.img, SWATCHES)) {
       const hex = '#' + Reframe.toRgb(color).map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
       const percent = share < 0.0005 ? '0.1% 미만' : (share * 100).toFixed(1) + '%';
       const part = bar.appendChild(document.createElement('i')), b = names.appendChild(document.createElement('button'));
@@ -399,7 +396,7 @@ const Reframe = (() => {
     small.fillStyle = '#fff'; small.fillRect(0, 0, w, h);
     small.imageSmoothingQuality = 'high'; small.drawImage(bmp, 0, 0, w, h);
     s.img = Reframe.prepare(small.getImageData(0, 0, w, h).data, w, h);
-    swatches(s); render(s); show();
+    s.flat = null; swatches(s); render(s); show();
   }
 
   // 화면에 보이는 그대로: 한 장이면 그 결과, 비교 중이면 높이를 맞춰 좌우로 붙인 한 장

@@ -44,14 +44,9 @@ assert.equal(new Set(R.enlarge(speck, w, h)).size, 2);
 assert.deepEqual(R.gray([255, 255, 255]), [255, 255, 255]);
 assert(R.gray([0, 255, 0])[0] > R.gray([0, 0, 255])[0], '같은 수치라도 초록이 파랑보다 밝다');
 
-// 명암을 빼면: 밝기가 모두 같아지고, 같은 색의 그늘진 면과 밝은 면이 하나로 모이고, 색조는 남는다
-const half = v => Math.round(255 * (((v / 255 + 0.055) / 1.055) ** 2.4 / 2) ** (1 / 2.4) * 1.055 - 0.055 * 255); // 빛이 절반으로 준 색
-const lit = [190, 140, 90];
-assert(near(R.unshade(lit), R.unshade(lit.map(half)), 5), '그늘진 면과 밝은 면은 같은 색');
-for (const rgb of [lit, RED, [30, 40, 200], [250, 240, 40], [58, 46, 44], [255, 255, 255], [0, 0, 0]])
-  assert(near(R.gray(R.unshade(rgb)), R.gray(R.unshade([128, 128, 128])), 2), '밝기가 같아야 한다: ' + rgb);
-const [ur, ug, ub] = R.unshade(RED);
-assert(ur > ug + 60 && ur > ub + 60, '빨강은 빨강으로 남는다');
+// 명암을 끈 컬러키는 스와치와 똑같은 색으로 칠한다
+const byL = list => [...list].sort((p, q) => p[0] - q[0]);
+assert.deepEqual(byL(R.colorKey(scene, 5).colors), byL(five.map(({ color }) => color)), '스와치 색 그대로');
 
 // 단색 이미지: 색이 5개보다 적어도 멈추지 않는다
 const flat = paint(() => [120, 120, 120]);
