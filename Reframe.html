@@ -39,13 +39,13 @@ body:not(.compare) .two,.compare #open{display:none}
 input[type=range]{width:180px;height:28px}input[type=checkbox]{width:20px;height:20px;margin:0}
 #tune input{accent-color:#e0e0e0}
 #msg{color:var(--dim)}
-#swatches{grid-area:swatch;display:grid;gap:12px;height:112px;margin:0 16px 16px 0}
-.five{display:grid;grid-template-rows:20px minmax(0,1fr);row-gap:6px}
-.bar{grid-column:1/-1;display:flex}.bar i{min-width:2px}
-.five b{display:block;font-size:19px;font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums}
-#swatches button{border:0;border-radius:0;font-size:15px;min-height:0;height:100%;padding:0 4px;align-self:stretch}
-#swatches button:hover:not(:disabled){filter:brightness(1.08)}
-#swatches button:focus-visible{outline-offset:-4px;outline-color:currentColor}
+#swatches{grid-area:swatch;display:grid;gap:12px;height:124px;margin:0 16px 16px 0}
+.five{display:flex;flex-direction:column;gap:6px}
+.bar{flex:1;display:flex;outline:1px solid var(--line);cursor:pointer}.bar i{min-width:1px}
+.names{display:flex}
+.names button{flex:1;display:flex;align-items:center;gap:8px;min-height:0;padding:2px 4px;border:0;font-size:14px;line-height:1.25;text-align:left}
+.names i{flex:none;width:14px;height:14px;border:1px solid var(--line)}
+.names b{display:block;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
 [hidden]{display:none!important}
 @media(max-width:700px){
   body{grid-template:auto auto minmax(0,1fr) auto auto/minmax(0,1fr);grid-template-areas:"top" "views" "stage" "tune" "swatch"}
@@ -53,7 +53,7 @@ input[type=range]{width:180px;height:28px}input[type=checkbox]{width:20px;height
   header{padding:8px 12px}header button{padding:0 8px;font-size:14px}
   #stage{margin:0}.frame>*{inset:10px;width:calc(100% - 20px);height:calc(100% - 20px)}.cap{margin:0;padding:0 12px}
   .compare #stage{grid-template:repeat(2,minmax(0,1fr))/minmax(0,1fr)}.compare #swatches{grid-template-columns:minmax(0,1fr);gap:8px}
-  #tune{padding:8px 16px}#swatches{margin:0 12px 12px;height:76px}.compare #swatches{height:132px}#swatches button{font-size:12px}.five{grid-template-rows:12px minmax(0,1fr);row-gap:4px}.five b{font-size:15px}
+  #tune{padding:8px 16px}#swatches{margin:0 12px 12px;height:80px}.compare #swatches{height:152px}.names button{gap:4px;padding:2px 0;font-size:12px}.names i{width:10px;height:10px}.names b{font-size:14px}
 }
 </style>
 </head>
@@ -365,23 +365,18 @@ const Reframe = (() => {
     }
   }
 
-  // 띠는 정확한 비율, 칸은 비율만큼 넓히되 아주 작은 색도 글자가 읽히는 폭은 남긴다
+  // 색 칸의 폭은 실제 비율 그대로 둔다. 좁은 칸에는 글자가 들어가지 않아 이름표는 아래에 따로 놓는다
   function swatches(s) {
-    const bar = document.createElement('div');
-    bar.className = 'bar';
-    const found = Reframe.swatches(s.img, 5);
-    s.five.style.gridTemplateColumns = found.map(({ share }) => `minmax(max-content, ${share * 100}fr)`).join(' ');
-    s.five.replaceChildren(bar, ...found.map(({ color, share }) => {
+    const [bar, names] = ['bar', 'names'].map(c => Object.assign(document.createElement('div'), { className: c }));
+    for (const { color, share } of Reframe.swatches(s.img, 5)) {
       const hex = '#' + Reframe.toRgb(color).map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
       const percent = share < 0.0005 ? '0.1% 미만' : (share * 100).toFixed(1) + '%';
-      const part = bar.appendChild(document.createElement('i'));
-      part.style.background = hex; part.style.flex = share + ' 0 0'; part.title = `${hex} ${percent}`;
-      const b = document.createElement('button');
-      b.innerHTML = `<b>${percent}</b>${hex}`; b.title = '클릭하면 색상값을 복사합니다';
-      b.style.background = hex; b.style.color = color[0] > 0.6 ? '#000' : '#fff';
-      b.onclick = () => navigator.clipboard.writeText(hex).then(() => say(hex + ' 복사됨'), () => say('복사하지 못했습니다. 색상값: ' + hex));
-      return b;
-    }));
+      const part = bar.appendChild(document.createElement('i')), b = names.appendChild(document.createElement('button'));
+      part.style.background = hex; part.style.flex = share + ' 0 0'; part.title = `${percent} ${hex}`;
+      b.innerHTML = `<i style="background:${hex}"></i><span><b>${percent}</b>${hex}</span>`; b.title = '클릭하면 색상값을 복사합니다';
+      part.onclick = b.onclick = () => navigator.clipboard.writeText(hex).then(() => say(hex + ' 복사됨'), () => say('복사하지 못했습니다. 색상값: ' + hex));
+    }
+    s.five.replaceChildren(bar, names);
   }
 
   let sayTimer;
